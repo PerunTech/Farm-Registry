@@ -74,6 +74,8 @@ describe('formatSize', () => {
     ['the first size in KB', 1024, '1 KB'],
     ['a size that rounds up', 1536, '2 KB'],
     ['a size that rounds down', 1535, '1 KB'],
+    ['the last size in KB', 1048063, '1023 KB'],
+    ['a size that rounds up to 1 MB', 1048064, '1.0 MB'],
     ['exactly 1 MB', 1048576, '1.0 MB'],
     ['a size in MB with a decimal', 1500000, '1.4 MB'],
     ['a size given as text', '5120', '5 KB'],

@@ -7,7 +7,8 @@ export const formatSize = (bytes) => {
     const size = Number(bytes)
     if (!size && size !== 0) return '—'
     if (size < 1024) return `${size} B`
-    if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`
+    const kilobytes = Math.round(size / 1024)
+    if (kilobytes < 1024) return `${kilobytes} KB`
     return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
