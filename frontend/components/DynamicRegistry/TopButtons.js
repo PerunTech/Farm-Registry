@@ -1,6 +1,7 @@
 import { React, useIntl, Tooltip, Swal, Loading, ExportableGrid, ComponentManager, GridManager, axios, connect, elements, redux, utils, ReactDOM, createRoot, createHashHistory } from 'perun-core'
 import { ActionForm } from '../Utils'
 import { MapPanel } from './Map'
+import { linkedMapButton } from './linkedMapButton'
 import { printPost } from './printPost'
 const { useEffect, useState } = React
 const { alertUserResponse, alertUserV2, ReactBootstrap, Icon } = elements
@@ -17,20 +18,6 @@ const { labelsManager } = utils
  * map once per address. A reload reads it again.
  */
 let linkOpenedFor = null
-
-/**
- * The map button a link names, among these buttons and their submenus, or nothing.
- *
- * @param {Object[]} buttons
- * @param {string} [query] - The query after the route, as the router's location gives it.
- */
-const linkedMapButton = (buttons, query) => {
-  const named = new URLSearchParams(query || '').get('map')
-  if (!named) return undefined
-  return buttons
-    .flatMap(btn => [btn, ...(Array.isArray(btn.data) ? btn.data : [])])
-    .find(btn => btn.type === 'map' && btn.ID === named)
-}
 
 const TopButtons = (props) => {
   const intl = useIntl()

@@ -1,13 +1,8 @@
 import { React, useIntl, axios } from 'perun-core'
 import CustomButtons from './CustomButtons'
 import ObjectStatistics from './ObjectStatistics'
+import { sectionWidth } from './sectionWidth'
 const { useEffect, useState } = React
-
-// A section's width as a percent of the row, e.g. 66. Defaults to the full row.
-const sectionWidth = (width) => {
-    const percent = parseFloat(width)
-    return percent > 0 && percent <= 100 ? percent / 100 : 1
-}
 
 // Read-only label/value list (data.DETAILED) from the section's own service.
 const SummaryList = ({ url }) => {
