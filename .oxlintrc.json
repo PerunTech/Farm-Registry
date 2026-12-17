@@ -134,6 +134,17 @@
       "plugins": [
         "react"
       ]
+    },
+    {
+      // Vitest's names are imported by each file rather than declared global.
+      "files": [
+        "test/**/*.js",
+        "vitest.config.mjs"
+      ],
+      "env": {
+        "es2022": true,
+        "node": true
+      }
     }
   ]
 }

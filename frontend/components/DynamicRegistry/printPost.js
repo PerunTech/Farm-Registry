@@ -1,4 +1,5 @@
 import { React, ReactDOM, createRoot, Swal, utils } from 'perun-core'
+import { collectParams, getPrompt, isComplete, pad } from './printPrompt'
 const { useState } = React
 const { labelsManager } = utils
 
@@ -20,66 +21,13 @@ const { labelsManager } = utils
  * `promptKey` renames the value sent by current, daily, monthly and yearly.
  */
 
-const PROMPT_TYPES = {
-  current: { granularity: 'day', format: 'DD.MM.YYYY', fields: [{ name: 'date' }] },
-  daily: { granularity: 'day', format: 'DD.MM.YYYY', fields: [{ name: 'date', label: 'date' }] },
-  monthly: { granularity: 'month', format: 'MM-YYYY', fields: [{ name: 'month', label: 'month' }] },
-  yearly: { granularity: 'year', format: 'YYYY', fields: [{ name: 'year', label: 'year' }] },
-  'from-to': {
-    granularity: 'day',
-    format: 'DD.MM.YYYY',
-    fields: [{ name: 'dateFrom', label: 'date_from' }, { name: 'dateTo', label: 'date_to' }],
-  },
-}
-
-// A placeholder the menu configuration left unset, e.g. %PROMPT_KEY%
-const isSet = (value) => typeof value === 'string' && value !== '' && !/^%\w+%$/.test(value)
-
-const pad = (value) => String(value).padStart(2, '0')
-
 const todayParts = () => {
   const today = new Date()
   return { YYYY: String(today.getFullYear()), MM: pad(today.getMonth() + 1), DD: pad(today.getDate()) }
 }
 
-const formatDateParts = (parts, format) => format
-  .replace('YYYY', parts.YYYY)
-  .replace('MM', parts.MM)
-  .replace('DD', parts.DD)
-
-const isComplete = (parts, granularity) => {
-  if (!parts || !/^\d{4}$/.test(parts.YYYY || '')) return false
-  if (granularity !== 'year' && !parts.MM) return false
-  if (granularity === 'day' && !parts.DD) return false
-  return true
-}
-
-const sortKey = (parts) => `${parts.YYYY}${parts.MM}${parts.DD}`
-
 // The print prompt labels are the ones epi_management installs
 const label = (code, intl) => labelsManager(code, intl, 'epi_management')
-
-/** The prompt type of a button with the names its values are sent under, or nothing. */
-const getPrompt = (el) => {
-  const prompt = isSet(el.promptType) && PROMPT_TYPES[el.promptType]
-  if (!prompt) return undefined
-  if (!isSet(el.promptKey) || prompt.fields.length > 1) return prompt
-  return { ...prompt, fields: [{ ...prompt.fields[0], name: el.promptKey }] }
-}
-
-/** The params of the picked values, or the label code of what is wrong with them. */
-const collectParams = (prompt, values) => {
-  const { fields, granularity, format } = prompt
-  if (fields.some(field => !isComplete(values[field.name], granularity))) return { error: 'print_prompt_required' }
-  if (fields.length === 2 && sortKey(values[fields[0].name]) > sortKey(values[fields[1].name])) {
-    return { error: 'print_prompt_invalid_range' }
-  }
-  const params = {}
-  fields.forEach(field => {
-    params[field.name] = formatDateParts(values[field.name], format)
-  })
-  return { params }
-}
 
 const DatePartsInput = ({ id, granularity, value, onChange }) => {
   const parts = value || {}

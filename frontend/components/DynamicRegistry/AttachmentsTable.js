@@ -1,4 +1,5 @@
 import { React, useIntl, connect, elements, axios, Loading } from 'perun-core'
+import { fileDate, fileSize, formatDate, formatSize } from './attachmentFields'
 const { useState, useEffect, useRef } = React
 const { alertUserResponse, alertUserV2 } = elements
 
@@ -6,26 +7,6 @@ const { alertUserResponse, alertUserV2 } = elements
 // section is the card; on its own (`standalone`) the component draws one.
 
 const DEFAULT_MAX_SIZE_MB = 10
-
-// The file list only documents object_id and FILE_NAME, so the rest is read from whichever name the service uses
-const pick = (item, keys) => keys.map(key => item?.[key]).find(value => value !== undefined && value !== null && value !== '')
-const fileSize = (item) => pick(item, ['FILE_SIZE', 'file_size', 'SIZE', 'size'])
-const fileDate = (item) => pick(item, ['dt_insert', 'DT_INSERT', 'FILE_DATE', 'UPLOAD_DATE'])
-
-const formatSize = (bytes) => {
-    const size = Number(bytes)
-    if (!size && size !== 0) return '—'
-    if (size < 1024) return `${size} B`
-    if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`
-    return `${(size / (1024 * 1024)).toFixed(1)} MB`
-}
-
-const formatDate = (value) => {
-    if (!value) return '—'
-    const date = new Date(value)
-    if (isNaN(date)) return String(value)
-    return date.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
 
 const FileIcon = () => (
     <svg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' aria-hidden='true'>

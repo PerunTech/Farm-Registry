@@ -1,14 +1,7 @@
 import { React, useIntl, GenericForm, ComponentManager, axios, elements, createHashHistory, utils } from 'perun-core'
+import { formatWrapperName } from './formatWrapperName'
 const { alertUserResponse } = elements
 const { labelsManager } = utils
-
-const formatWrapperName = (businessObjectName = '') =>
-  businessObjectName
-    .replace(/\d/g, '')
-    .replace(/_$/, '')
-    .replace(/(\w)(\w*)/g, (g0, g1, g2) => g1.toUpperCase() + g2.toLowerCase())
-    .replace(/_/g, '')
-    .trim();
 
 const CreateNewRecordForm = (props) => {
   const intl = useIntl()
