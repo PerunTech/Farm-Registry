@@ -1,16 +1,23 @@
-import { React, PropTypes, ExportableGrid, connect, redux, elements, axios, GenericForm, ComponentManager, GridManager, Loading, createHashHistory, utils } from 'perun-core'
+import { React, useIntl, ExportableGrid, connect, redux, elements, axios, GenericForm, ComponentManager, GridManager, Loading, createHashHistory, utils } from 'perun-core'
 import TopButtons from './TopButtons'
-const { jsonToURI, flattenObject, labelsManager } = utils
-const { alertUserResponse, alertUserV2 } = elements
+const { jsonToURI, flattenObject, labelsManager, getDynamicKey } = utils
+const { alertUserResponse, alertUserV2, ReactBootstrap } = elements
+const { Modal } = ReactBootstrap
 const { store, dataToRedux, removeAsyncReducer, updateSelectedRows } = redux
-const { useState } = React
+const { useState, useEffect } = React
 
-const SearchDynamic = (props, context) => {
+const SearchDynamic = (props) => {
+    const intl = useIntl()
     const hashHistory = createHashHistory()
     const tableName = props.tableName?.toUpperCase() || ''
     const gridId = `${props.tableName}_SEARCH`
     const [loading, setLoading] = useState(false)
     const [resultsData, setResultsData] = useState(undefined)
+    const [lastSearchData, setLastSearchData] = useState(undefined)
+    const [showRowFormModal, setShowRowFormModal] = useState(false)
+    const [clickedRow, setClickedRow] = useState(undefined)
+    // A fixed id could hand this form the slice, and so the search handler, of the one before it
+    const [searchFormId] = useState(() => getDynamicKey())
 
     const generateForm = () => {
         const searchConfig = props.configuration?.searchForm
@@ -18,8 +25,8 @@ const SearchDynamic = (props, context) => {
             <GenericForm
                 className={`sectioned-search-form aims-forms hide-all-form-legends`}
                 params='FORM_DATA'
-                key={gridId + '_FORM'}
-                id={gridId + '_FORM'}
+                key={searchFormId}
+                id={searchFormId}
                 method={searchConfig?.configuration?.onSubmit}
                 uiSchemaConfigMethod={searchConfig?.uischema?.onSubmit}
                 tableFormDataMethod={searchConfig?.data?.onSubmit}
@@ -28,7 +35,7 @@ const SearchDynamic = (props, context) => {
                 addSaveFunction={(e) => {
                     performSearch(e.formData, true)
                 }}
-                customSaveButtonName={labelsManager('search', context, 'farm_registry')}
+                customSaveButtonName={labelsManager('search', intl, 'farm_registry')}
             />
         )
     }
@@ -44,13 +51,95 @@ const SearchDynamic = (props, context) => {
         const route = customRowClickConfig?.route?.replace("{rowObjectId}", row[`${customRowClickConfig?.tableName}.OBJECT_ID`]);
         hashHistory.push(route)
     }
+    const formRowClick = (_id, _idx, row) => {
+        setClickedRow(row)
+        setShowRowFormModal(true)
+    }
+
+    const closeRowFormModal = () => {
+        setShowRowFormModal(false)
+        setClickedRow(undefined)
+    }
+
+    const saveRowForm = (e, saveWs, contentType, params) => {
+        let formData = e.formData
+        if (params && Object.keys(params).length > 0) {
+            Object.assign(formData, { ...params })
+        }
+        setLoading(true)
+        axios({
+            method: 'post',
+            data: contentType && contentType.includes('application/json') ? formData : encodeURIComponent(JSON.stringify(formData)),
+            url: `${window.server}${saveWs}`,
+            headers: { 'Content-Type': contentType || 'application/x-www-form-urlencoded' },
+        }).then(res => {
+            setLoading(false)
+            if (res?.data) {
+                const resType = res.data?.type?.toLowerCase() || 'info'
+                alertUserResponse({
+                    response: res.data, onConfirm: () => {
+                        if (resType !== 'error') {
+                            closeRowFormModal()
+                            reloadGrid(gridId + '_GRID', props.configuration?.multiSelect)
+                        }
+                    }
+                })
+            }
+        }).catch(err => {
+            setLoading(false)
+            console.error(err)
+            alertUserResponse({ response: err })
+        })
+    }
+
+    const generateRowFormModal = () => {
+        const formConfig = props.configuration?.form
+        if (!formConfig) return null
+        const rowTableName = props.configuration?.tableName?.toUpperCase() || tableName
+        const rowObjectId = clickedRow?.[`${rowTableName}.OBJECT_ID`]
+        // The row's id can be written as {rowObjectId} or {TABLE.OBJECT_ID} in any of the form services
+        const withRowId = (ws) => ws?.replace('{rowObjectId}', rowObjectId).replace(`{${rowTableName}.OBJECT_ID}`, rowObjectId)
+        const jsonSchemaWs = withRowId(formConfig?.configuration?.onSubmit)
+        const uiSchemaWs = withRowId(formConfig?.uischema?.onSubmit)
+        const formDataWs = withRowId(formConfig?.data?.onSubmit)
+        const saveWs = formConfig?.save?.onSave
+        const saveContentType = formConfig?.save?.contentType
+        const saveParams = formConfig?.save?.params
+        const readOnly = !saveWs
+
+        return (
+            <Modal className='farm-registry-modal' show={showRowFormModal} onHide={closeRowFormModal}>
+                <Modal.Header className='farm-registry-modal-header' closeButton />
+                <Modal.Body className='farm-registry-modal-body'>
+                    <GenericForm
+                        className='form-test aims-forms custom-farm-registry-form'
+                        params='FORM_DATA'
+                        key={gridId + '_ROW_FORM'}
+                        id={gridId + '_ROW_FORM'}
+                        method={jsonSchemaWs}
+                        uiSchemaConfigMethod={uiSchemaWs}
+                        tableFormDataMethod={formDataWs}
+                        hideBtns={readOnly ? 'all' : 'closeAndDelete'}
+                        disabled={readOnly}
+                        customSave={!readOnly}
+                        addSaveFunction={(e) => saveRowForm(e, saveWs, saveContentType, saveParams)}
+                    />
+                </Modal.Body>
+                <Modal.Footer className='farm-registry-modal-footer' />
+            </Modal>
+        )
+    }
 
     const customRowSelection = (selectedRows, selectedGridId) => {
         store.dispatch(updateSelectedRows(selectedRows, selectedGridId));
     };
 
     const reloadGrid = (reloadGridId, multiSelect) => {
-        GridManager.reloadAllGrids()
+        if (lastSearchData) {
+            performSearch(lastSearchData, true)
+        } else {
+            GridManager.reloadAllGrids()
+        }
         if (multiSelect) {
             store.dispatch({ type: 'UPDATE_SELECTED_GRID_ROWS', payload: [[], reloadGridId] })
             ComponentManager.setStateForComponent(reloadGridId, 'selectedIndexes', [])
@@ -63,9 +152,9 @@ const SearchDynamic = (props, context) => {
         const selectedGridRows = store.getState()?.['selectedGridRows']?.['selectedGridRows'] || []
 
         const executeAction = () => {
-            let promptLabel = labelsManager('confirm_submit_action', context, 'farm_registry')
+            let promptLabel = labelsManager('confirm_submit_action', intl, 'farm_registry')
             if (el.useMulti) {
-                promptLabel = labelsManager('confirm_action_execution', context, 'farm_registry')
+                promptLabel = labelsManager('confirm_action_execution', intl, 'farm_registry')
             }
             let saveUrl = `${window.server}${el?.['onSave']}`
             let data
@@ -87,10 +176,10 @@ const SearchDynamic = (props, context) => {
                     alertUserV2({
                         type: 'info',
                         title: promptLabel,
-                        confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+                        confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
                         onConfirm: executeGetAction,
                         showCancel: true,
-                        cancelButtonText: labelsManager('no', context, 'farm_registry')
+                        cancelButtonText: labelsManager('no', intl, 'farm_registry')
                     })
                     break;
                 }
@@ -121,10 +210,10 @@ const SearchDynamic = (props, context) => {
                     alertUserV2({
                         type: 'info',
                         title: promptLabel,
-                        confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+                        confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
                         onConfirm: executePostAction,
                         showCancel: true,
-                        cancelButtonText: labelsManager('no', context, 'farm_registry')
+                        cancelButtonText: labelsManager('no', intl, 'farm_registry')
                     })
                     break;
                 }
@@ -158,10 +247,10 @@ const SearchDynamic = (props, context) => {
                     alertUserV2({
                         type: 'info',
                         title: promptLabel,
-                        confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+                        confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
                         onConfirm: action,
                         showCancel: true,
-                        cancelButtonText: labelsManager('no', context, 'farm_registry')
+                        cancelButtonText: labelsManager('no', intl, 'farm_registry')
                     })
                     break;
                 }
@@ -179,7 +268,7 @@ const SearchDynamic = (props, context) => {
             if (selectedGridRows.length > 0) {
                 executeAction()
             } else {
-                alertUserV2({ type: 'info', title: labelsManager('select_multi', context, 'farm_registry') })
+                alertUserV2({ type: 'info', title: labelsManager('select_multi', intl, 'farm_registry') })
             }
         } else {
             executeAction()
@@ -207,7 +296,7 @@ const SearchDynamic = (props, context) => {
         return (
             <>
                 {additionalTopBtns && Array.isArray(additionalTopBtns) && additionalTopBtns.length > 0 && (
-                    <TopButtons configuration={additionalTopBtns} tableName={props.tableName} />
+                    <TopButtons configuration={additionalTopBtns} tableName={props.tableName} refreshResults={() => reloadGrid(gridId + '_GRID', multiSelect)} />
                 )}
                 <ExportableGrid
                     gridType='SEARCH_GRID_DATA'
@@ -216,7 +305,7 @@ const SearchDynamic = (props, context) => {
                     heightRatio={0.6}
                     configTableName={configWs}
                     dataTableName={resultsData}
-                    onRowClickFunct={props?.configuration?.disableRowClick ? () => { } : props?.configuration?.customRowClick ? customRowClick : onRowClick}
+                    onRowClickFunct={props?.configuration?.form ? formRowClick : props?.configuration?.disableRowClick ? () => { } : props?.configuration?.customRowClick ? customRowClick : onRowClick}
                     className='animals-search-grid'
                     refreshData={() => reloadGrid(gridId + '_GRID', multiSelect)}
                     enableMultiSelect={multiSelect}
@@ -227,7 +316,14 @@ const SearchDynamic = (props, context) => {
         )
     }
 
+    const autoSearch = props.configuration?.autoSearch
+
+    useEffect(() => {
+        if (autoSearch) performSearch({}, true)
+    }, [])
+
     const performSearch = (formData, isForm) => {
+        setLastSearchData(formData)
         const searchConfig = props.configuration?.searchForm;
         const searchType = searchConfig?.save?.type || 'GET';
         const url = searchConfig?.save?.onSave;
@@ -253,10 +349,10 @@ const SearchDynamic = (props, context) => {
                 setLoading(false)
                 if (res?.data?.data && Array.isArray(res.data.data) && res.data.data?.length > 0) {
                     setResultsData(res.data.data)
-                    GridManager.reloadAllGrids();
                 } else if (res?.data && Array.isArray(res?.data) && res.data?.length > 0) {
                     setResultsData(res.data)
-                    GridManager.reloadAllGrids();
+                } else if (autoSearch) {
+                    setResultsData([])
                 } else {
                     alertUserResponse({ response: res })
                 }
@@ -267,7 +363,7 @@ const SearchDynamic = (props, context) => {
                 alertUserResponse({ response: err })
                 // Handle form-specific error logic
                 if (isForm) {
-                    ComponentManager.setStateForComponent(`${gridId}_FORM`, null, {
+                    ComponentManager.setStateForComponent(searchFormId, null, {
                         saveExecuted: false,
                     });
                 }
@@ -285,6 +381,7 @@ const SearchDynamic = (props, context) => {
                     {resultsData && generateGrid()}
                 </div>
             </div>
+            {showRowFormModal && generateRowFormModal()}
         </>
     )
 }
@@ -292,9 +389,5 @@ const SearchDynamic = (props, context) => {
 const mapStateToProps = (state) => ({
     svSession: state.security.svSession,
 })
-
-SearchDynamic.contextTypes = {
-    intl: PropTypes.object.isRequired,
-}
 
 export default connect(mapStateToProps)(SearchDynamic)

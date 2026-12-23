@@ -1,14 +1,16 @@
 import {
-  React, connect, PropTypes, ExportableGrid, ComponentManager, GenericForm, axios, GridManager, elements, Loading, utils
+  React, useIntl, connect, ExportableGrid, ComponentManager, GenericForm, axios, GridManager, elements, Loading, utils
 } from "perun-core";
-const { labelsManager } = utils
+const { labelsManager, getDynamicKey } = utils
 const { alertUserResponse, alertUserV2 } = elements
 const { useState, useEffect } = React
 import SearchFormWrapper from './SearchFormWrapper';
-let searchGridId;
-const SearchComp = (props, context) => {
+const SearchComp = (props) => {
+  const intl = useIntl()
   const [gridResult, setGridResults] = useState(undefined)
   const [loading, setLoading] = useState(false)
+  // A fixed id could hand this form the slice, and so the search handler, of the one before it
+  const [searchFormId] = useState(() => getDynamicKey())
 
   useEffect(() => {
     if (props?.samlFlag) {
@@ -44,13 +46,13 @@ const SearchComp = (props, context) => {
         <GenericForm
           className={`farm-registry-forms farm-registry-form-SC`}
           params={'READ_URL'}
-          key={`${tableName}_SEARCH_FORM`}
-          id={`${tableName}_SEARCH_FORM`}
+          key={searchFormId}
+          id={searchFormId}
           method={configWs}
           uiSchemaConfigMethod={`/ReactElements/getTableUISchema/${props.svSession}/${tableName}`}
           tableFormDataMethod={`/ReactElements/getTableFormData/${props.svSession}/0/${tableName}`}
           addSaveFunction={(e) => assignSearchResultGrid(e.formData)}
-          customSaveButtonName={labelsManager('search', context, 'farm_registry')}
+          customSaveButtonName={labelsManager('search', intl, 'farm_registry')}
           hideBtns={'closeAndDelete'}
           customSave={true}
           inputWrapper={SearchFormWrapper}
@@ -71,7 +73,7 @@ const SearchComp = (props, context) => {
       setLoading(false)
       if (res?.data) {
         if (res.data.length === 0) {
-          alertUserV2({ type: 'info', title: labelsManager('no_farm_data', context, 'farm_registry') })
+          alertUserV2({ type: 'info', title: labelsManager('no_farm_data', intl, 'farm_registry') })
         } else {
           props.onRowClick(null, null, res.data[0])
         }
@@ -85,13 +87,11 @@ const SearchComp = (props, context) => {
   }
 
   const assignSearchResultGrid = (data) => {
-    let tableName = "FARM"
     let url = `${window.server}/WsFarmUtils/search-farm-person/sid/${props.svSession}`
     if (props.person) {
-      tableName = "PERSON"
       url = `${window.server}/SvPersonRegistry/getPersonsByCriteria/${props.svSession}/PERSON`
     }
-    ComponentManager.setStateForComponent(`${tableName}_SEARCH_FORM`, null, {
+    ComponentManager.setStateForComponent(searchFormId, null, {
       saveExecuted: false,
     });
     let formData = data
@@ -119,21 +119,21 @@ const SearchComp = (props, context) => {
           } else {
             searchResult(res?.data, data)
           }
-          ComponentManager.setStateForComponent(`${tableName}_SEARCH_FORM`, null, { saveExecuted: false });
+          ComponentManager.setStateForComponent(searchFormId, null, { saveExecuted: false });
         }
       }).catch(err => {
         console.error(err)
         setLoading(false)
         alertUserResponse({
           response: err,
-          onConfirm: () => ComponentManager.setStateForComponent(`${tableName}_SEARCH_FORM`, null, { saveExecuted: false })
+          onConfirm: () => ComponentManager.setStateForComponent(searchFormId, null, { saveExecuted: false })
         })
       })
     } else {
       alertUserV2({
         type: 'info',
-        title: labelsManager('enter_valid_criteria', context, 'farm_registry'),
-        onConfirm: () => ComponentManager.setStateForComponent(`${tableName}_SEARCH_FORM`, null, { saveExecuted: false })
+        title: labelsManager('enter_valid_criteria', intl, 'farm_registry'),
+        onConfirm: () => ComponentManager.setStateForComponent(searchFormId, null, { saveExecuted: false })
       })
     }
   };
@@ -147,7 +147,6 @@ const SearchComp = (props, context) => {
       configWs = `/ReactElements/getTableFieldList/${props.svSession}/PERSON`
     }
     let dynamic_key = Math.floor(Math.random() * 999999).toString(36)
-    searchGridId = tableName + dynamic_key
     let grid = (<div>
       <ExportableGrid
         gridType={"SEARCH_GRID_DATA"}
@@ -184,9 +183,5 @@ const mapStateToProps = (state) => ({
   farmObjId: state['farm_registry.mapData']?.farmData?.objectId,
   samlFlag: state.security?.saml
 });
-
-SearchComp.contextTypes = {
-  intl: PropTypes.object.isRequired,
-};
 
 export default connect(mapStateToProps)(SearchComp);

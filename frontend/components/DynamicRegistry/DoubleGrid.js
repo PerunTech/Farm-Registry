@@ -1,11 +1,12 @@
-import { React, PropTypes, ExportableGrid, connect, redux, elements, axios, GenericForm, ComponentManager, GridManager, createHashHistory, utils } from 'perun-core'
+import { React, useIntl, ExportableGrid, connect, redux, elements, axios, GenericForm, ComponentManager, GridManager, createHashHistory, utils } from 'perun-core'
 const { labelsManager } = utils
 const { ReactBootstrap, alertUserResponse } = elements;
 const { store, updateSelectedRows } = redux;
 const { Modal } = ReactBootstrap;
 const { useState } = React
 
-const DoubleGrid = (props, context) => {
+const DoubleGrid = (props) => {
+    const intl = useIntl()
     let hashHistory = createHashHistory();
     const [show, setShow] = useState(false)
     const handleRowClick = (_id, _rowIdx, row, grid) => {
@@ -46,17 +47,29 @@ const DoubleGrid = (props, context) => {
                 buttonsArray={buttonsArray}
                 toggleCustomButton={grid.additionalBtns ? true : false}
                 customButton={() => { setShow(true) }}
-                customButtonLabel={labelsManager('add', context, 'farm_registry')}
+                customButtonLabel={labelsManager('add', intl, 'farm_registry')}
                 enableMultiSelect={multiSelect}
                 onSelectChangeFunct={customRowSelection}
             />
         )
     }
+    // The backend adds default configuration, uischema and save beside a nested objectConfiguration; the nested keys win
+    const getAddFormConfig = () => {
+        const addForm = props.configuration?.addForm
+        return { ...addForm, ...addForm?.objectConfiguration }
+    }
     const generateForm = () => {
-        const addFormConfig = props.configuration?.addForm
-        const Wrapper = typeof props.configuration?.wrapper === 'string'
-            ? window.__farmRegistryWrappers.getWrapper(props.configuration.wrapper)
+        const addFormConfig = getAddFormConfig()
+        const { getWrapper } = window.__farmRegistryWrappers
+        const wrapperConfig = typeof addFormConfig.wrapper === 'object' && Object.keys(addFormConfig.wrapper || {}).length > 0
+            ? addFormConfig.wrapper
             : undefined
+        let Wrapper
+        if (wrapperConfig) {
+            Wrapper = getWrapper('RecordSelectWrapper')
+        } else if (typeof props.configuration?.wrapper === 'string') {
+            Wrapper = getWrapper(props.configuration.wrapper)
+        }
         return (
             <GenericForm
                 className={`form-test custom-farm-registry-form`}
@@ -67,11 +80,12 @@ const DoubleGrid = (props, context) => {
                 uiSchemaConfigMethod={addFormConfig?.uischema?.onSubmit}
                 tableFormDataMethod={addFormConfig?.data?.onSubmit}
                 addSaveFunction={(e) => onSubmit(e)}
-                customSaveButtonName={labelsManager('save', context, 'farm_registry')}
+                customSaveButtonName={labelsManager('save', intl, 'farm_registry')}
                 hideBtns={'closeAndDelete'}
                 objectId={props.farmObjId}
                 closeModal={closeModal}
                 inputWrapper={Wrapper}
+                wrapperConfig={wrapperConfig}
             />
         )
     }
@@ -79,9 +93,10 @@ const DoubleGrid = (props, context) => {
     const onSubmit = (e) => {
         let formData = e.formData
         const resetFormSaveState = () => ComponentManager.setStateForComponent(props.configuration.leftGrid.ID + '_FORM', null, { saveExecuted: false })
-        const url = props.configuration?.addForm?.save?.onSave
-        const contentType = props.configuration?.addForm?.save?.contentType
-        let params = props.configuration?.addForm?.save?.params
+        const saveConfig = getAddFormConfig().save
+        const url = saveConfig?.onSave
+        const contentType = saveConfig?.contentType
+        let params = saveConfig?.params
         if (params) {
             Object.assign(formData, { ...params })
         }
@@ -141,9 +156,5 @@ const DoubleGrid = (props, context) => {
 const mapStateToProps = (state) => ({
     svSession: state.security.svSession,
 })
-
-DoubleGrid.contextTypes = {
-    intl: PropTypes.object.isRequired,
-}
 
 export default connect(mapStateToProps)(DoubleGrid)

@@ -1,4 +1,4 @@
-import { React, connect, PropTypes, Loading, axios, createHashHistory, elements, redux, Tooltip } from "perun-core";
+import { React, connect, Loading, axios, createHashHistory, elements, redux, Tooltip } from "perun-core";
 const { useEffect, useState, useRef } = React
 const { alertUserResponse, Icon } = elements
 const { store } = redux;
@@ -41,7 +41,11 @@ const SideMenu = (props) => {
                         const component = props.routeParams?.component
                         const isChild = component.includes('SUB-')
                         const tableName = component.replace(/^SUB-/, '')
+                        let opened = false
                         res.data?.data?.buttonArray?.map(item => {
+                            if (Array.isArray(item.data) && item.data.length === 0) {
+                                return
+                            }
                             if (item.position === 'top') {
                                 topButtons.push(item)
                             } else {
@@ -49,17 +53,24 @@ const SideMenu = (props) => {
                                 if (item.data && isChild) {
                                     item.data.map(child => {
                                         if (child?.ID?.includes(tableName)) {
+                                            opened = true
                                             onButtonClick(child, true)
                                             setActive(item)
                                         }
                                     })
                                 } else {
                                     if (item?.ID?.includes(tableName)) {
+                                        opened = true
                                         onButtonClick(item)
                                     }
                                 }
                             }
                         })
+                        // Nothing in the route to open (e.g. entering from the search): a page is the item's main screen, so open it
+                        if (!opened) {
+                            const page = buttonArray.find(item => item?.objectConfiguration?.type === 'page')
+                            if (page) onButtonClick(page)
+                        }
                         setConfiguration(buttonArray)
                         props.setTopButtons(topButtons)
                     }
@@ -100,7 +111,6 @@ const SideMenu = (props) => {
     const generateSideMenuButtons = () => {
         if (!configuration || !Array.isArray(configuration)) return <></>;
         return configuration.map(el => {
-            let modifiedID = el.ID.replace(/\d/g, '').replace(/_$/, '');
             if (!el.ID.toUpperCase().includes('SUMMARY')) {
                 return (
                     <React.Fragment key={el.ID}>
@@ -178,7 +188,9 @@ const SideMenu = (props) => {
                     href = `/main/registry/${props.tableName}/${props.objectId}/SUB-${tableName}`
                 }
                 else href = `/main/registry/${props.tableName}/${props.objectId}/${tableName}`
-                hashHistory.push(href)
+                // When the menu loads, it selects the item the address already names. Pushing
+                // the bare path then would drop the query after it, such as a link's `?map=`.
+                if (window.location.hash.split('?')[0] !== `#${href}`) hashHistory.push(href)
                 const customButtonsProps = {
                     key: tableName,
                     tableName,
@@ -214,7 +226,7 @@ const SideMenu = (props) => {
                         let submenu = [];
                         try {
                             submenu = JSON.parse(content || "[]");
-                        } catch (e) {
+                        } catch (_e) {
                             submenu = [];
                         }
 
@@ -235,7 +247,7 @@ const SideMenu = (props) => {
                     let el;
                     try {
                         el = JSON.parse(content);
-                    } catch (e) {
+                    } catch (_e) {
                         return null;
                     }
                     return (
@@ -254,9 +266,5 @@ const mapStateToProps = (state) => ({
     svSession: state.security.svSession,
     refreshSideMenu: state.businessLogicReducer?.refreshSideMenu
 });
-
-SideMenu.contextTypes = {
-    intl: PropTypes.object.isRequired,
-};
 
 export default connect(mapStateToProps)(SideMenu);

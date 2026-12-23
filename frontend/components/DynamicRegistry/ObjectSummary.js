@@ -1,15 +1,17 @@
-import { React, connect, PropTypes, Loading, axios, elements, createHashHistory, redux, ReactDOM, utils } from "perun-core";
+import { React, useIntl, connect, Loading, axios, elements, createHashHistory, redux, ReactDOM, createRoot, utils } from "perun-core";
 const { labelsManager } = utils
 const { useEffect, useState } = React;
-const { ReactBootstrap, alertUserResponse, alertUserV2, Icon } = elements;
-const { Modal } = ReactBootstrap;
+const { alertUserResponse, alertUserV2, Icon } = elements;
 const { store } = redux
 const hashHistory = createHashHistory();
-const ObjectSummary = (props, context) => {
+// Summary layout: how many meta fields sit on the status line (the rest are listed below it),
+// and whether the title or the first meta value is the copyable identifier
+const INLINE_META_COUNT = 2
+const COPY_TITLE = false
+const ObjectSummary = (props) => {
+    const intl = useIntl()
     const [loading, setLoading] = useState(false);
-    const [show, setShow] = useState(false);
     const [menuData, setMenuData] = useState([]);
-    const [modalData, setModalData] = useState([]);
     const [actions, setActions] = useState([])
     const [importUrl, setImportUrl] = useState(undefined)
     useEffect(() => {
@@ -42,8 +44,7 @@ const ObjectSummary = (props, context) => {
                     if (resType === 'error') {
                         alertUserResponse({ response: res.data });
                     } else {
-                        setMenuData(res.data?.data?.DETAILED || []);
-                        setModalData(res.data?.data?.SHORT || []);
+                        setMenuData(res.data?.data?.SHORT || []);
                         setActions(res.data?.data?.ACTIONS || [])
                         setImportUrl(res.data?.data?.IMPORT?.[0]['import'] || undefined)
                     }
@@ -64,29 +65,70 @@ const ObjectSummary = (props, context) => {
         }
     }
 
+    const [statusField, titleField, ...metaFields] = menuData.filter(({ value }) => value !== undefined && value !== null && String(value).trim() !== '')
+    const inlineFields = metaFields.slice(0, INLINE_META_COUNT)
+    const extraFields = metaFields.slice(INLINE_META_COUNT)
+    const [copied, setCopied] = useState(false)
+
+    const copyValue = (value) => {
+        const text = String(value)
+        const onCopied = () => {
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1500)
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(onCopied)
+            return
+        }
+        // The Clipboard API only exists on https / localhost, so plain-http deployments copy via a hidden textarea
+        const textarea = document.createElement('textarea')
+        textarea.value = text
+        textarea.setAttribute('readonly', '')
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        const succeeded = document.execCommand('copy')
+        document.body.removeChild(textarea)
+        if (succeeded) onCopied()
+    }
+
     const generateMenuData = () => {
         return (
             <>
-                {menuData.map(({ label, value }) => (
-                    <div className="farm-registry-object-summary-row" key={label}>
-                        <p>{label} :</p>
-                        <p>{value}</p>
-                    </div>
+            <div className='farm-registry-summary-flat-meta'>
+                {statusField && <span className='farm-registry-summary-flat-status' data-status={statusField.value} title={statusField.label}>{statusField.value}</span>}
+                {inlineFields.map(({ label, value }, i) => (
+                    <React.Fragment key={label}>
+                        {(statusField || i > 0) && <span className='farm-registry-summary-flat-sep' aria-hidden='true'>·</span>}
+                        {i === 0 && !COPY_TITLE
+                            ? <button
+                                className='farm-registry-summary-flat-meta-item'
+                                title={`${label}: ${value}`}
+                                aria-label={`${label}: ${value}`}
+                                onClick={() => copyValue(value)}
+                            >
+                                <span>{value}</span>
+                                <Icon name={copied ? 'IconCheck' : 'IconCopy'} />
+                            </button>
+                            : <span className='farm-registry-summary-flat-meta-item' title={`${label}: ${value}`}>{value}</span>}
+                    </React.Fragment>
                 ))}
+            </div>
+            {extraFields.length > 0 && (
+                <div className='farm-registry-object-summary-rows-container'>
+                    {extraFields.map(({ label, value }) => (
+                        <div className='farm-registry-object-summary-row' key={label}>
+                            <p>{label}</p>
+                            <p title={value}>{value}</p>
+                        </div>
+                    ))}
+                </div>
+            )}
             </>
         )
     }
 
-    const generateModalData = () => (
-        <div className="farm-registry-object-summary-modal">
-            {modalData.map(({ label, value }) => (
-                <div className="farm-registry-object-summary-row" key={label}>
-                    <p>{label}</p>
-                    <p>: {value}</p>
-                </div>
-            ))}
-        </div>
-    );
     const updateData = () => {
         const onConfirm = () => {
             setLoading(true)
@@ -104,12 +146,12 @@ const ObjectSummary = (props, context) => {
         }
         alertUserV2({
             type: 'info',
-            title: labelsManager('confirm_update_action', context, 'farm_registry'),
-            message: labelsManager('confirm_update_action_msg', context, 'farm_registry'),
-            confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+            title: labelsManager('confirm_update_action', intl, 'farm_registry'),
+            message: labelsManager('confirm_update_action_msg', intl, 'farm_registry'),
+            confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
             onConfirm,
             showCancel: true,
-            cancelButtonText: labelsManager('no', context, 'farm_registry')
+            cancelButtonText: labelsManager('no', intl, 'farm_registry')
         })
     }
 
@@ -127,9 +169,10 @@ const ObjectSummary = (props, context) => {
 
     const generateCheckList = (data) => {
         const customElement = document.createElement('div');
-        ReactDOM.render(
+        // flushSync: SweetAlert takes the element as it is, so it has to be rendered before it is handed over
+        ReactDOM.flushSync(() => createRoot(customElement).render(
             <div className='farm-registry-alert'>
-                <div className='farm-registry-alert-title'><p>{labelsManager('alert-title', context, 'farm_registry')}</p></div>
+                <div className='farm-registry-alert-title'><p>{labelsManager('alert-title', intl, 'farm_registry')}</p></div>
                 <div className='farm-registry-alert-fields'>
                     {data['FIELDS'].map((el, index) => (
                         <div className='farm-registry-alert-field' key={index}>
@@ -138,9 +181,8 @@ const ObjectSummary = (props, context) => {
                         </div>
                     ))}
                 </div>
-            </div>,
-            customElement
-        );
+            </div>
+        ));
         alertUserV2({
             html: customElement,
             allowOutsideClick: true,
@@ -175,51 +217,47 @@ const ObjectSummary = (props, context) => {
     return (
         <>
             {loading && <Loading />}
-            <div className="farm-registry-object-summary">
-                <div className="summary-buttons">
-                    <button className='farm-registry-summary-back-btn' onClick={() => backButtonFunction()}>
-                        <i className='fas fa-chevron-left' />
-                        <span className='back-btn-text'>{labelsManager('back', context, 'farm_registry')}</span>
+            <div className="farm-registry-summary-flat">
+                <div className="farm-registry-summary-flat-top">
+                    <button
+                        className='farm-registry-summary-flat-icon-btn farm-registry-summary-flat-back'
+                        title={labelsManager('back', intl, 'farm_registry')}
+                        aria-label={labelsManager('back', intl, 'farm_registry')}
+                        onClick={() => backButtonFunction()}
+                    >
+                        <Icon name='IconChevronLeft' />
                     </button>
-                    <button title={labelsManager(props.toggledMenu ? 'expand' : 'collapse', context, 'general')} className='farm-registry-summary-back-btn aims-registry-collapse' onClick={() => props.toggleSideMenu()}>
-                        <div className='aims-collapse-icon-holder epi-module-icon-holder'>
-                            <Icon name='IconChevronsLeft' />
-                        </div>
+                    {statusField && <span className='farm-registry-summary-flat-dot' data-status={statusField.value} title={`${statusField.label}: ${statusField.value}`} />}
+                    {COPY_TITLE && titleField
+                        ? <button
+                            className='farm-registry-summary-flat-title'
+                            title={`${titleField.label}: ${titleField.value}`}
+                            aria-label={`${titleField.label}: ${titleField.value}`}
+                            onClick={() => copyValue(titleField.value)}
+                        >
+                            <span>{titleField.value}</span>
+                            <Icon name={copied ? 'IconCheck' : 'IconCopy'} />
+                        </button>
+                        : <span className='farm-registry-summary-flat-title' title={titleField?.value}>{titleField?.value}</span>}
+                    <button
+                        title={labelsManager(props.toggledMenu ? 'expand' : 'collapse', intl, 'general')}
+                        aria-label={labelsManager(props.toggledMenu ? 'expand' : 'collapse', intl, 'general')}
+                        className='farm-registry-summary-flat-icon-btn aims-registry-collapse'
+                        onClick={() => props.toggleSideMenu()}
+                    >
+                        <Icon name='IconChevronsLeft' />
                     </button>
                 </div>
                 {menuData.length > 0 && (
                     <>
-                        <div className='farm-registry-object-summary-rows-container'>
-                            {generateMenuData()}
-                        </div>
-                        <div className='farm-registry-object-summary-btn-container'>
-                            {modalData.length > 0 && (
-                                <button
-                                    className="farm-registry-object-summary-show-more"
-                                    onClick={() => setShow(true)}
-                                >
-                                    {labelsManager('show_more', context, 'farm_registry')}
-                                </button>
-                            )}
-                            {importUrl && <button className={`update-farm-btn`} onClick={() => updateData()}><span className={`update-farm-btn-container`}>{labelsManager("update_data_btn", context, 'farm_registry')} <span className={`update-farm-btn-icon`}>{<Icon name="IconReload" />}</span></span></button>}
+                        {generateMenuData()}
+                        <div className='farm-registry-summary-flat-actions'>
+                            {importUrl && <button className={`update-farm-btn`} onClick={() => updateData()}><span className={`update-farm-btn-container`}>{labelsManager("update_data_btn", intl, 'farm_registry')} <span className={`update-farm-btn-icon`}>{<Icon name="IconReload" />}</span></span></button>}
                             {actions && generateSummaryActions()}
                         </div>
                     </>
                 )}
             </div>
-            {show && (
-                <Modal
-                    className="farm-registry-modal farm-registry-modal-object-summary"
-                    show={show}
-                    onHide={() => setShow(false)}
-                >
-                    <Modal.Header className="farm-registry-modal-header" closeButton />
-                    <Modal.Body className="farm-registry-modal-body">
-                        {modalData.length > 0 && generateModalData()}
-                    </Modal.Body>
-                    <Modal.Footer className="farm-registry-modal-footer" />
-                </Modal>
-            )}
         </>
     );
 };
@@ -229,9 +267,5 @@ const mapStateToProps = (state) => ({
     businessLogicReducer: state.businessLogicReducer,
     refreshSummary: state.businessLogicReducer?.refreshSummary
 });
-
-ObjectSummary.contextTypes = {
-    intl: PropTypes.object.isRequired,
-};
 
 export default connect(mapStateToProps)(ObjectSummary);

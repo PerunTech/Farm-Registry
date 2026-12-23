@@ -1,18 +1,42 @@
-import { React, PropTypes, Tooltip, Swal, Loading, ExportableGrid, ComponentManager, GridManager, axios, connect, elements, redux, utils, ReactDOM } from 'perun-core'
+import { React, useIntl, Tooltip, Swal, Loading, ExportableGrid, ComponentManager, GridManager, axios, connect, elements, redux, utils, ReactDOM, createRoot, createHashHistory } from 'perun-core'
 import { ActionForm } from '../Utils'
+import { MapPanel } from './Map'
+import { linkedMapButton } from './linkedMapButton'
+import { printPost } from './printPost'
 const { useEffect, useState } = React
 const { alertUserResponse, alertUserV2, ReactBootstrap, Icon } = elements
 const { Modal } = ReactBootstrap
-const { store } = redux
+const { store, updateSelectedRows } = redux
 const { labelsManager } = utils
 
-const TopButtons = (props, context) => {
+/**
+ * The address whose map button has been opened from a link.
+ *
+ * perun-atlas's Copy link puts `?map=<button ID>` after the record's route, with the map's
+ * view beside it, which the map reads for itself. The buttons are loaded again whenever the
+ * side menu reloads, and a map the reader has closed should stay closed, so a link opens its
+ * map once per address. A reload reads it again.
+ */
+let linkOpenedFor = null
+
+const TopButtons = (props) => {
+  const intl = useIntl()
   const [loading, setLoading] = useState(false)
   const [buttons, setButtons] = useState(undefined)
   const [formConfig, setFormConfig] = useState(undefined)
   const [showFormModal, setShowFormModal] = useState(false)
   const [gridConfig, setGridConfig] = useState(undefined)
   const [showGridModal, setShowGridModal] = useState(false)
+  const [mapConfig, setMapConfig] = useState(undefined)
+  const [showMapModal, setShowMapModal] = useState(false)
+
+  const refreshGrid = () => {
+    if (props.refreshResults) {
+      props.refreshResults()
+    } else {
+      GridManager.reloadAllGrids()
+    }
+  }
 
   const checkAdditionalData = (btns) => {
     btns.forEach(btn => {
@@ -64,11 +88,23 @@ const TopButtons = (props, context) => {
     const btnsWithoutAdditionalData = topButtons.filter(btn => !btn.additionalData?.onSubmit)
     setButtons(btnsWithoutAdditionalData)
     checkAdditionalData(btnsWithAdditionalData)
-  }, [props.additionalTopBtns])
+  }, [props.additionalTopBtns, props.configuration])
 
   useEffect(() => {
     resetState()
   }, [props.activeComponent])
+
+  // A link to one of these maps opens it, as if its button had been pressed: when the buttons
+  // load, and when the link is opened in a tab already showing this record, which changes only
+  // the query and so remounts and reloads nothing.
+  useEffect(() => {
+    if (!buttons || linkOpenedFor === window.location.href) return
+    const linked = linkedMapButton(buttons, props.routeQuery)
+    if (!linked) return
+    linkOpenedFor = window.location.href
+    setMapConfig(linked)
+    setShowMapModal(true)
+  }, [buttons, props.routeQuery])
 
 
   const resetState = () => {
@@ -77,7 +113,7 @@ const TopButtons = (props, context) => {
   }
 
   const getRowData = () => {
-    const { session, objectId, tableName, activeComponent, selectedRow } = props
+    const { session, objectId, tableName, selectedRow } = props
     const url = `${window.server}/ReactElements/getRowDataByObjectId/${session}/${objectId}/${tableName}`
     setLoading(true)
     axios.get(url).then(res => {
@@ -86,7 +122,7 @@ const TopButtons = (props, context) => {
         const rowData = Object.assign({}, selectedRow)
         const mergedRowData = { ...rowData, ...res.data[0] }
         store.dispatch({ type: 'SAVE', payload: { key: `farm-registry-module-row-${tableName}`, value: mergedRowData } })
-        GridManager.reloadAllGrids()
+        refreshGrid()
       }
     }).catch(err => {
       console.error(err)
@@ -175,15 +211,15 @@ const TopButtons = (props, context) => {
       setLoading(false)
       if (res?.data) {
         if (res.data?.action) {
-          GridManager.reloadAllGrids()
+          refreshGrid()
           alertUserV2({
             type: 'question',
             title: res.data?.title || '',
             showCancel: true,
             showDeny: true,
-            confirmButtonText: labelsManager('yes', context, 'farm_registry'),
-            cancelButtonText: labelsManager('cancel', context, 'farm_registry'),
-            denyButtonText: labelsManager('no', context, 'farm_registry'),
+            confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
+            cancelButtonText: labelsManager('cancel', intl, 'farm_registry'),
+            denyButtonText: labelsManager('no', intl, 'farm_registry'),
             denyButtonColor: '#87adbd',
             onConfirm: () => {
               window.open(window.server + res.data.action, '_blank')
@@ -200,7 +236,7 @@ const TopButtons = (props, context) => {
           const resType = res.data?.type?.toLowerCase() || 'info'
           alertUserResponse({ response: res })
           if (resType === 'success') {
-            GridManager.reloadAllGrids()
+            refreshGrid()
           }
         }
       }
@@ -216,6 +252,10 @@ const TopButtons = (props, context) => {
   const onClick = (el, hasChildren) => {
     switch (el.type) {
       case 'print': {
+        if (el.method === 'POST') {
+          printPost(el, intl)
+          break
+        }
         const printReport = (needsSignature, shouldSign) => {
           let url = `${window.server}${el.onSubmit}`
           if (needsSignature) {
@@ -227,12 +267,12 @@ const TopButtons = (props, context) => {
         if (el.eSignature && el.eSignature.enabled === true) {
           alertUserV2({
             type: 'question',
-            title: labelsManager('e_sign_report_prompt', context, 'farm_registry'),
+            title: labelsManager('e_sign_report_prompt', intl, 'farm_registry'),
             showCancel: true,
             showDeny: true,
-            confirmButtonText: labelsManager('yes', context, 'farm_registry'),
-            cancelButtonText: labelsManager('cancel', context, 'farm_registry'),
-            denyButtonText: labelsManager('no', context, 'farm_registry'),
+            confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
+            cancelButtonText: labelsManager('cancel', intl, 'farm_registry'),
+            denyButtonText: labelsManager('no', intl, 'farm_registry'),
             denyButtonColor: '#87adbd',
             onConfirm: () => printReport(true, 'true'),
             onCancel: () => Swal.close(),
@@ -247,12 +287,12 @@ const TopButtons = (props, context) => {
         if (!hasChildren) {
           alertUserV2({
             type: 'question',
-            title: labelsManager('transition_to_selected_status', context, 'farm_registry'),
-            confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+            title: labelsManager('transition_to_selected_status', intl, 'farm_registry'),
+            confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
             confirmButtonColor: '#87adbd',
             onConfirm: () => handleAction(el),
             showCancel: true,
-            cancelButtonText: labelsManager('no', context, 'farm_registry'),
+            cancelButtonText: labelsManager('no', intl, 'farm_registry'),
           })
         }
         break;
@@ -283,9 +323,18 @@ const TopButtons = (props, context) => {
               setLoading(false)
               if (res?.data) {
                 const resType = res.data?.type?.toLowerCase() || 'info'
+                // An action with a `redirect` opens the record it created instead of announcing it
+                const createdObjectId = res.data?.data?.object_id
+                if (resType === 'success' && action?.redirect?.route && createdObjectId) {
+                  const hashHistory = createHashHistory()
+                  store.dispatch({ type: 'SAVE', payload: { key: 'farm-registry-object-id', value: props.objectId } })
+                  store.dispatch({ type: 'SAVE', payload: { key: 'farm-registry-route', value: hashHistory.location.pathname } })
+                  hashHistory.push(action.redirect.route.replace('{rowObjectId}', createdObjectId))
+                  return
+                }
                 alertUserResponse({ response: res })
                 if (resType === 'success') {
-                  GridManager.reloadAllGrids()
+                  refreshGrid()
                   if (el.refreshSummary) store.dispatch({ type: 'SAVE', payload: { key: 'refreshSummary', value: true } })
                 }
               }
@@ -297,14 +346,18 @@ const TopButtons = (props, context) => {
           }
           const actionPrompt = () => {
             const { promptTitle, promptMessage } = el
+            if (!promptTitle && !promptMessage) {
+              executeAction()
+              return
+            }
             alertUserV2({
               type: 'info',
               title: promptTitle || '',
               message: promptMessage || '',
-              confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+              confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
               onConfirm: executeAction,
               showCancel: true,
-              cancelButtonText: labelsManager('no', context, 'farm_registry'),
+              cancelButtonText: labelsManager('no', intl, 'farm_registry'),
             })
           }
           if (!useMulti || useMulti === false) {
@@ -339,10 +392,10 @@ const TopButtons = (props, context) => {
                         title: res.data?.title || '',
                         message: res.data?.message || '',
                         ...res.data?.message && { html: res.data?.message?.replace(/\n/g, '<br>') },
-                        confirmButtonText: labelsManager('proceed', context, 'farm_registry'),
+                        confirmButtonText: labelsManager('proceed', intl, 'farm_registry'),
                         onConfirm: executeAction,
                         showCancel: true,
-                        cancelButtonText: labelsManager('cancel', context, 'farm_registry')
+                        cancelButtonText: labelsManager('cancel', intl, 'farm_registry')
                       })
                     }
                   }).catch(err => {
@@ -355,7 +408,7 @@ const TopButtons = (props, context) => {
                 actionPrompt()
               }
             } else {
-              alertUserV2({ type: 'info', title: labelsManager('no_rows_selected', context, 'farm_registry') })
+              alertUserV2({ type: 'info', title: labelsManager('no_rows_selected', intl, 'farm_registry') })
             }
           }
         }
@@ -364,6 +417,11 @@ const TopButtons = (props, context) => {
       case 'grid': {
         setShowGridModal(true)
         setGridConfig(el)
+        break;
+      }
+      case 'map': {
+        setMapConfig(el)
+        setShowMapModal(true)
         break;
       }
       default: {
@@ -392,16 +450,17 @@ const TopButtons = (props, context) => {
                       })}
                     </>
                   )
-                  ReactDOM.render(customInputs, customInputsContainer)
+                  // flushSync: SweetAlert takes the element as it is, so it has to be rendered before it is handed over
+                  ReactDOM.flushSync(() => createRoot(customInputsContainer).render(customInputs))
                 }
                 alertUserV2({
                   type: 'info',
                   title: el?.promptTitle || '',
                   message: el?.promptMessage || '',
-                  confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+                  confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
                   onConfirm: () => executeGeneralAction(el),
                   showCancel: true,
-                  cancelButtonText: labelsManager('no', context, 'farm_registry'),
+                  cancelButtonText: labelsManager('no', intl, 'farm_registry'),
                   onCancel: () => store.dispatch({ type: 'SAVE', payload: { key: 'farm-registry-module-custom-inputs-data', value: {} } }),
                   ...customInputs && { html: customInputsContainer }
                 })
@@ -409,7 +468,7 @@ const TopButtons = (props, context) => {
                 executeGeneralAction(el)
               }
             } else {
-              alertUserV2({ type: 'info', title: labelsManager('no_rows_selected', context, 'lims_sar') })
+              alertUserV2({ type: 'info', title: labelsManager('no_rows_selected', intl, 'lims_sar') })
             }
           }
         }
@@ -423,6 +482,15 @@ const TopButtons = (props, context) => {
   }
 
   const onActionGridRowClick = (_id, _idx, row) => {
+    // A grid button with a `form` block picks one row, then opens that form for it (single-record action)
+    const rowForm = gridConfig?.objectConfiguration?.form
+    if (rowForm) {
+      store.dispatch(updateSelectedRows([row], gridConfig.ID))
+      setFormConfig({ ...gridConfig, objectConfiguration: rowForm })
+      setShowGridModal(false)
+      setShowFormModal(true)
+      return
+    }
     let actionWs = gridConfig?.objectConfiguration?.action?.onSubmit
     const tableName = gridConfig?.objectConfiguration?.action?.tableName
     const reqType = gridConfig?.objectConfiguration?.action?.type || 'GET'
@@ -469,6 +537,13 @@ const TopButtons = (props, context) => {
     )
   }
 
+  const closeFormModal = () => {
+    setShowFormModal(false)
+    if (formConfig?.objectConfiguration && gridConfig?.objectConfiguration?.form) {
+      store.dispatch(updateSelectedRows([], gridConfig.ID))
+    }
+  }
+
   const resetFormSaveState = () => {
     ComponentManager.setStateForComponent('FARM_REGISTRY_ACTION_FORM', null, { saveExecuted: false })
   }
@@ -489,7 +564,7 @@ const TopButtons = (props, context) => {
       const url = action?.onSubmit
       const reqConfig = { method: reqType, url: `${window.server}${url}` }
       if (reqType === 'POST') {
-        const data = formData ? { formData, objArray: selectedGridRows } : { objArray: selectedGridRows }
+        const data = action?.flatPayload && formData ? { ...formData } : formData ? { formData, objArray: selectedGridRows } : { objArray: selectedGridRows }
         if (params && Object.keys(params).length > 0) {
           Object.assign(data, params)
         }
@@ -502,19 +577,19 @@ const TopButtons = (props, context) => {
         if (res?.data) {
           const resType = res.data?.type?.toLowerCase() || 'info'
           if (resType === 'success') {
-            GridManager.reloadAllGrids()
-            setShowFormModal(false)
+            refreshGrid()
+            closeFormModal()
           }
           if (res?.data?.action) {
             alertUserV2({
               type: resType,
               title: res.data?.title,
               message: res.data?.message,
-              confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+              confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
               onConfirm: () => { window.open(window.server + res.data?.action, '_blank'); resetFormSaveState() },
               onCancel: resetFormSaveState,
               showCancel: true,
-              cancelButtonText: labelsManager('no', context, 'farm_registry')
+              cancelButtonText: labelsManager('no', intl, 'farm_registry')
             })
           } else { alertUserResponse({ response: res, onConfirm: resetFormSaveState }) }
         }
@@ -529,10 +604,10 @@ const TopButtons = (props, context) => {
       type: 'info',
       title: promptTitle || '',
       message: promptMessage || '',
-      confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+      confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
       onConfirm: executeAction,
       showCancel: true,
-      cancelButtonText: labelsManager('no', context, 'farm_registry'),
+      cancelButtonText: labelsManager('no', intl, 'farm_registry'),
       onCancel: resetFormSaveState
     })
   }
@@ -594,13 +669,28 @@ const TopButtons = (props, context) => {
         })}
       </div>
       {showFormModal && formConfig && (
-        <Modal className='farm-registry-modal' show={showFormModal} onHide={() => setShowFormModal(false)}>
+        <Modal className='farm-registry-modal' show={showFormModal} onHide={closeFormModal}>
           <Modal.Header className='farm-registry-modal-header' closeButton>
           </Modal.Header>
           <Modal.Body className='farm-registry-modal-body'>
             <ActionForm formConfig={formConfig} setShowFormModal={setShowFormModal} executeAction={handleFormAction} />
           </Modal.Body>
           <Modal.Footer className='farm-registry-modal-footer' />
+        </Modal>
+      )}
+      {showMapModal && mapConfig && (
+        // Sized from `farm-registry-modal--map` in the deployment stylesheet,
+        // not from `size` -- see HoldingWrapper.
+        <Modal className='farm-registry-modal farm-registry-modal--map' show={showMapModal} onHide={() => setShowMapModal(false)}>
+          <Modal.Body className='farm-registry-modal-body'>
+            <MapPanel
+              objConfig={mapConfig?.objectConfiguration}
+              objectId={props.objectId}
+              linkId={mapConfig?.ID}
+              title={mapConfig?.label}
+              onClose={() => setShowMapModal(false)}
+            />
+          </Modal.Body>
         </Modal>
       )}
       {showGridModal && gridConfig && (
@@ -615,10 +705,6 @@ const TopButtons = (props, context) => {
       )}
     </div>
   )
-}
-
-TopButtons.contextTypes = {
-  intl: PropTypes.object.isRequired,
 }
 
 const mapStateToProps = (state, ownProps) => ({

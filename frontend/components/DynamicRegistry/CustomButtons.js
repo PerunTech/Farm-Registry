@@ -1,15 +1,17 @@
-import { React, connect, axios, PropTypes, Loading, elements, ExportableGrid, GridManager, ComponentManager, GenericForm, redux, createHashHistory, utils } from 'perun-core'
+import { React, useIntl, connect, axios, Loading, elements, ExportableGrid, GridManager, ComponentManager, GenericForm, redux, createHashHistory, utils } from 'perun-core'
 const { labelsManager, replaceFunc, getDynamicKey, flattenObject } = utils
 import DoubleGrid from './DoubleGrid';
 import SearchDynamic from './SearchDynamic';
 import ParentChildGrids from './ParentChildGrids'
-import Documents from './Documents'
+import AttachmentsTable from './AttachmentsTable'
+import PageLayout from './PageLayout'
 const { ReactBootstrap, alertUserResponse, alertUserV2 } = elements;
 const { Modal } = ReactBootstrap;
 const { useState, useEffect } = React
 const { store, updateSelectedRows } = redux;
 
-const CustomButtons = (props, context) => {
+const CustomButtons = (props) => {
+    const intl = useIntl()
     const hashHistory = createHashHistory();
     const [loading, setLoading] = useState(false)
     const [showModal, setShowModal] = useState(false)
@@ -39,9 +41,9 @@ const CustomButtons = (props, context) => {
         const selectedGridRows = store.getState()?.['selectedGridRows']?.['selectedGridRows'] || []
 
         const executeAction = () => {
-            let promptLabel = labelsManager('confirm_submit_action', context, 'farm_registry')
+            let promptLabel = labelsManager('confirm_submit_action', intl, 'farm_registry')
             if (el.useMulti) {
-                promptLabel = labelsManager('confirm_action_execution', context, 'farm_registry')
+                promptLabel = labelsManager('confirm_action_execution', intl, 'farm_registry')
             }
             let saveUrl = `${window.server}${el?.['onSave']}`
             let data
@@ -64,10 +66,10 @@ const CustomButtons = (props, context) => {
                     alertUserV2({
                         type: 'info',
                         title: promptLabel,
-                        confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+                        confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
                         onConfirm: executeGetAction,
                         showCancel: true,
-                        cancelButtonText: labelsManager('no', context, 'farm_registry')
+                        cancelButtonText: labelsManager('no', intl, 'farm_registry')
                     })
                     break;
                 }
@@ -99,10 +101,10 @@ const CustomButtons = (props, context) => {
                     alertUserV2({
                         type: 'info',
                         title: promptLabel,
-                        confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+                        confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
                         onConfirm: executePostAction,
                         showCancel: true,
-                        cancelButtonText: labelsManager('no', context, 'farm_registry')
+                        cancelButtonText: labelsManager('no', intl, 'farm_registry')
                     })
                     break;
                 }
@@ -137,10 +139,10 @@ const CustomButtons = (props, context) => {
                     alertUserV2({
                         type: 'info',
                         title: promptLabel,
-                        confirmButtonText: labelsManager('yes', context, 'farm_registry'),
+                        confirmButtonText: labelsManager('yes', intl, 'farm_registry'),
                         onConfirm: action,
                         showCancel: true,
-                        cancelButtonText: labelsManager('no', context, 'farm_registry')
+                        cancelButtonText: labelsManager('no', intl, 'farm_registry')
                     })
                     break;
                 }
@@ -166,7 +168,7 @@ const CustomButtons = (props, context) => {
             if (selectedGridRows.length > 0) {
                 executeAction()
             } else {
-                alertUserV2({ type: 'info', title: labelsManager('select_multi', context, 'farm_registry') })
+                alertUserV2({ type: 'info', title: labelsManager('select_multi', intl, 'farm_registry') })
             }
         } else {
             executeAction()
@@ -237,11 +239,11 @@ const CustomButtons = (props, context) => {
                 refreshData={() => reloadGrid(props.tableName + props.appObjId, multiSelect)}
                 toggleCustomButton={!props.configuration.objectConfiguration.configuration.readOnly}
                 customButton={() => setShowModal(true)}
-                customButtonLabel={labelsManager('add', context, 'farm_registry')}
+                customButtonLabel={labelsManager('add', intl, 'farm_registry')}
                 enableMultiSelect={multiSelect}
                 onSelectChangeFunct={customRowSelection}
                 buttonsArray={btnArray ? btnArrCreate(btnArray, multiSelect) : undefined}
-                heightRatio={0.72}
+                heightRatio={props.configuration.objectConfiguration.heightRatio || 0.72}
             />
 
         </div >
@@ -291,9 +293,12 @@ const CustomButtons = (props, context) => {
             jsonSchemaConfig = props.configuration.objectConfiguration?.form?.configuration?.onSubmit
             uiSchemaConfig = props.configuration.objectConfiguration?.form?.uischema?.onSubmit
             formDataWs = props.configuration.objectConfiguration?.form?.data?.onSubmit
-            // If the JSON schema or form data WS contains something like {TABLE_NAME.OBJECT_ID} find it and replace it with the clicked object's ID
-            jsonSchemaConfig = replaceFunc(jsonSchemaConfig, props?.configuration?.tableName, clickedRowObjectId, props.configuration.objectConfiguration?.isSvarogForm)
-            formDataWs = replaceFunc(formDataWs, props?.configuration?.tableName, clickedRowObjectId, props.configuration.objectConfiguration?.isSvarogForm)
+            // If the JSON schema, UI schema or form data WS contains something like {TABLE_NAME.OBJECT_ID} find it and replace it with the clicked object's ID
+            // The placeholder names the row's table ({VMP_INVENTORY_ITEM.OBJECT_ID}), which can differ from the menu's id
+            const rowTableName = props.configuration?.tableName || props.tableName
+            jsonSchemaConfig = replaceFunc(jsonSchemaConfig, rowTableName, clickedRowObjectId, props.configuration.objectConfiguration?.isSvarogForm)
+            uiSchemaConfig = replaceFunc(uiSchemaConfig, rowTableName, clickedRowObjectId, props.configuration.objectConfiguration?.isSvarogForm)
+            formDataWs = replaceFunc(formDataWs, rowTableName, clickedRowObjectId, props.configuration.objectConfiguration?.isSvarogForm)
             onSubmitWs = props.configuration.objectConfiguration?.form?.save?.onSave
             contentType = props.configuration.objectConfiguration?.form?.save?.contentType
             params = props.configuration.objectConfiguration?.form?.save?.params
@@ -341,7 +346,7 @@ const CustomButtons = (props, context) => {
         }
         return (
             <GenericForm
-                className={`form-test aims-forms custom-farm-registry-form  ${props.tableName.toLowerCase()}-farm-registry-form ${props.configuration.objectConfiguration?.readOnly && 'read-only-form'} `}
+                className={`form-test aims-forms custom-farm-registry-form ${(isModal || props.inPage) && 'hide-legend-form'} ${props.tableName.toLowerCase()}-farm-registry-form ${props.configuration.objectConfiguration?.readOnly && 'read-only-form'} `}
                 params={'READ_URL'}
                 key={dynamicFormId}
                 id={dynamicFormId}
@@ -390,7 +395,7 @@ const CustomButtons = (props, context) => {
         // // Check if the filtered form data object has only four keys and they are only system fields
         const onlyHasSystemFields = Object.keys(nonNullishFormData).length === 4 && Object.keys(nonNullishFormData).every(k => k === 'OBJECT_ID' || k === 'OBJECT_TYPE' || k === 'PKID' || k === 'PARENT_ID')
         if (isEmpty || onlyHasSystemFields) {
-            const label = labelsManager('enter_some_values', context, 'farm_registry')
+            const label = labelsManager('enter_some_values', intl, 'farm_registry')
             alertUserV2({ type: 'info', title: label, onConfirm: resetFormSaveState })
         } else {
             if (params && Object.keys(params).length > 0) {
@@ -462,9 +467,13 @@ const CustomButtons = (props, context) => {
                 {/* GRID */}
                 {props.configuration?.objectConfiguration?.type === 'grid' && generateGrid()}
                 {/* ATTACHMENTS */}
-                {props.configuration?.objectConfiguration?.type === 'attachment' && <Documents getUploadedFiles={props.configuration?.objectConfiguration?.data.onSubmit}
-                    uploadFileUrl={props.configuration?.objectConfiguration?.attach.onSubmit}
+                {props.configuration?.objectConfiguration?.type === 'attachment' && <AttachmentsTable
+                    configuration={props.configuration.objectConfiguration}
+                    standalone={!props.inPage}
+                    onCount={props.onSectionCount}
                 />}
+                {/* PAGE: several items (forms, grids) laid out together */}
+                {props.configuration?.objectConfiguration?.type === 'page' && <PageLayout configuration={props.configuration} objectId={props.objectId} appObjId={props.appObjId} getConfiguration={props.getConfiguration} />}
                 {/* SEARCH-GRID*/}
                 {props.configuration?.objectConfiguration?.type === 'search-grid' && <SearchDynamic tableName={props.tableName} configuration={props.configuration.objectConfiguration} />}
                 {/* PARENT-CHILD-GRID */}
@@ -490,9 +499,5 @@ const mapStateToProps = (state) => ({
     svSession: state.security.svSession,
     selectedGridRows: state.selectedGridRows.selectedGridRows,
 });
-
-CustomButtons.contextTypes = {
-    intl: PropTypes.object.isRequired,
-};
 
 export default connect(mapStateToProps)(CustomButtons);

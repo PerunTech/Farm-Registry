@@ -6,25 +6,53 @@ stages:
 
 before_script:
   - pwd
-  - echo $CI_BUILD_REF_NAME
+  - echo $CI_COMMIT_REF_NAME
   - git remote -v
   - git reset --hard HEAD
   - git stash
-  - git pull origin $CI_BUILD_REF_NAME
+  - git pull origin $CI_COMMIT_REF_NAME
+  - pnpm --version
 
 after_script:
   - git reset --hard HEAD
   - git stash
-  - git pull origin $CI_BUILD_REF_NAME
+  - git pull origin $CI_COMMIT_REF_NAME
 
 1_npm_install_test_build:
   stage: 1_linter
   script:
     - pwd
     - git reset --hard HEAD
+    # The floor is stated once, in package.json's `engines`, and read back here
+    # rather than repeated -- the two cannot drift into disagreeing.
+    #
+    # It is checked rather than merely declared because declaring it is not
+    # enough: pnpm only warns when a regular dependency's engines do not match,
+    # and says nothing at all when it skips an *optional* one for the same
+    # reason. Vite's bundler and oxlint are each built as one optional native
+    # binding per platform, so a runner below the floor installs cleanly and then
+    # fails with a missing-module trace that names neither node nor the version.
+    # This step buys a sentence instead. The runner's node is shared with every
+    # other svarog4 project and upgraded by hand.
+    - |
+      floor=$(node -p "require('./package.json').engines.node.replace(/[^0-9.]/g,'')")
+      have=$(node -p "process.versions.node")
+      if [ "$(printf '%s\n%s\n' "$floor" "$have" | sort -V | head -1)" != "$floor" ]; then
+        echo "This runner has node $have; this package needs $floor or newer."
+        echo "vitest, vite and oxlint declare it, and their native bindings are optional"
+        echo "dependencies -- pnpm skips one whose engines do not match without"
+        echo "printing anything, so the build would fail a few layers lower down."
+        echo "Upgrade node on the runner rather than changing anything here."
+        exit 1
+      fi
+      echo "ok - node $have meets the floor of $floor"
     - rm -rf node_modules
     - pnpm install
-    - pnpm run test
+    # A lint error fails the pipeline, a warning does not: the
+    # react-hooks/exhaustive-deps ones are effects that run once on purpose, and
+    # are left standing rather than silenced.
+    - pnpm run lint
+    - pnpm test
     - pnpm run build
 
 1_build_test_java:
@@ -73,7 +101,7 @@ after_script:
   script:
     - cd $CI_PROJECT_DIR/
     - cd backend
-    - mvn sonar:sonar -Dsonar.analysis.mode=preview -Dsonar.projectName=$CI_PROJECT_NAME -Dsonar.gitlab.commit_sha=$CI_BUILD_REF -Dsonar.gitlab.ref_name=$CI_BUILD_REF_NAME -Dsonar.gitlab.project_id=$CI_PROJECT_ID
+    - mvn sonar:sonar -Dsonar.analysis.mode=preview -Dsonar.projectName=$CI_PROJECT_NAME -Dsonar.gitlab.commit_sha=$CI_COMMIT_SHA -Dsonar.gitlab.ref_name=$CI_COMMIT_REF_NAME -Dsonar.gitlab.project_id=$CI_PROJECT_ID
   when: manual
   
 2_perun-sonarqube_backend_publish:
@@ -81,7 +109,7 @@ after_script:
   script:
     - cd $CI_PROJECT_DIR/
     - cd backend
-    - mvn sonar:sonar -Dsonar.analysis.mode=publish -Dsonar.projectName=$CI_PROJECT_NAME -Dsonar.gitlab.commit_sha=$CI_BUILD_REF -Dsonar.gitlab.ref_name=$CI_BUILD_REF_NAME -Dsonar.gitlab.project_id=$CI_PROJECT_ID -Donar.gitlab.user_token access=a18878c7b5beb401ce2f847537c296b46a3902b8 
+    - mvn sonar:sonar -Dsonar.analysis.mode=publish -Dsonar.projectName=$CI_PROJECT_NAME -Dsonar.gitlab.commit_sha=$CI_COMMIT_SHA -Dsonar.gitlab.ref_name=$CI_COMMIT_REF_NAME -Dsonar.gitlab.project_id=$CI_PROJECT_ID -Donar.gitlab.user_token access=a18878c7b5beb401ce2f847537c296b46a3902b8 
   environment:
     name: $CI_COMMIT_REF_NAME
   only:
@@ -92,7 +120,7 @@ after_script:
 3_sonarqube_frontend:
   stage: 4_sonarqube
   script:
-    - sonar-scanner -Dsonar.sources=. -Dsonar.projectKey=$CI_PROJECT_NAME -Dsonar.analysis.mode=preview -Dsonar.login=a02003f1f8f90382d7570b57a85c00c38132f85f -Dsonar.branch=$CI_BUILD_REF_NAME -Dsonar.projectName=$CI_PROJECT_NAME -Dsonar.gitlab.commit_sha=$CI_BUILD_REF -Dsonar.gitlab.ref_name=$CI_BUILD_REF_NAME -Dsonar.gitlab.project_id=$CI_PROJECT_ID
-    - sonar-scanner -Dsonar.sources=. -Dsonar.projectKey=$CI_PROJECT_NAME -Dsonar.analysis.mode=publish -Dsonar.login=a02003f1f8f90382d7570b57a85c00c38132f85f -Dsonar.branch=$CI_BUILD_REF_NAME -Dsonar.projectName=$CI_PROJECT_NAME
+    - sonar-scanner -Dsonar.sources=. -Dsonar.projectKey=$CI_PROJECT_NAME -Dsonar.analysis.mode=preview -Dsonar.login=a02003f1f8f90382d7570b57a85c00c38132f85f -Dsonar.branch=$CI_COMMIT_REF_NAME -Dsonar.projectName=$CI_PROJECT_NAME -Dsonar.gitlab.commit_sha=$CI_COMMIT_SHA -Dsonar.gitlab.ref_name=$CI_COMMIT_REF_NAME -Dsonar.gitlab.project_id=$CI_PROJECT_ID
+    - sonar-scanner -Dsonar.sources=. -Dsonar.projectKey=$CI_PROJECT_NAME -Dsonar.analysis.mode=publish -Dsonar.login=a02003f1f8f90382d7570b57a85c00c38132f85f -Dsonar.branch=$CI_COMMIT_REF_NAME -Dsonar.projectName=$CI_PROJECT_NAME
   when: manual
 

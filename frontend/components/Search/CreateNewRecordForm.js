@@ -1,16 +1,10 @@
-import { React, PropTypes, GenericForm, ComponentManager, axios, elements, createHashHistory, utils } from 'perun-core'
+import { React, useIntl, GenericForm, ComponentManager, axios, elements, createHashHistory, utils } from 'perun-core'
+import { formatWrapperName } from './formatWrapperName'
 const { alertUserResponse } = elements
 const { labelsManager } = utils
 
-const formatWrapperName = (businessObjectName = '') =>
-  businessObjectName
-    .replace(/\d/g, '')
-    .replace(/_$/, '')
-    .replace(/(\w)(\w*)/g, (g0, g1, g2) => g1.toUpperCase() + g2.toLowerCase())
-    .replace(/_/g, '')
-    .trim();
-
-const CreateNewRecordForm = (props, context) => {
+const CreateNewRecordForm = (props) => {
+  const intl = useIntl()
   const hashHistory = createHashHistory()
 
   const resetFormSaveState = () => {
@@ -22,11 +16,10 @@ const CreateNewRecordForm = (props, context) => {
     const url = addFormConfig?.save?.onSave;
     const contentType = addFormConfig?.save?.contentType || 'application/x-www-form-urlencoded';
     const formData = e.formData || e;
-    let data = formData
     const params = addFormConfig?.save?.params || undefined
 
     if (params) {
-      data = Object.assign(formData, params)
+      Object.assign(formData, params)
     }
 
     const reqConfig = { method: 'post', url: `${window.server}${url}`, data: contentType && contentType.includes('application/json') ? formData : encodeURIComponent(JSON.stringify(formData)), headers: { 'Content-Type': contentType } };
@@ -81,16 +74,12 @@ const CreateNewRecordForm = (props, context) => {
       uiSchemaConfigMethod={addFormConfig?.uischema?.onSubmit}
       tableFormDataMethod={addFormConfig?.data?.onSubmit}
       addSaveFunction={(e) => onSubmit(e)}
-      customSaveButtonName={labelsManager('save', context, 'farm_registry')}
+      customSaveButtonName={labelsManager('save', intl, 'farm_registry')}
       hideBtns={'closeAndDelete'}
       isAddForm={true}
       inputWrapper={inputWrapper}
     />
   )
-}
-
-CreateNewRecordForm.contextTypes = {
-  intl: PropTypes.object.isRequired,
 }
 
 export default CreateNewRecordForm

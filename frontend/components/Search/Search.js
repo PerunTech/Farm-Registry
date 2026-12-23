@@ -1,5 +1,5 @@
-import { React, PropTypes, ExportableGrid, Loading, ComponentManager, connect, redux, elements, axios, GenericForm, createHashHistory, utils } from 'perun-core'
-const { labelsManager, jsonToURI, flattenObject, updateIdScreen } = utils
+import { React, useIntl, ExportableGrid, Loading, ComponentManager, connect, redux, elements, axios, GenericForm, createHashHistory, utils } from 'perun-core'
+const { labelsManager, jsonToURI, flattenObject, updateIdScreen, getDynamicKey } = utils
 import CreateNewRecordForm from './CreateNewRecordForm'
 const { alertUserResponse, alertUserV2, ReactBootstrap, Icon } = elements
 const { Modal } = ReactBootstrap
@@ -7,7 +7,8 @@ const { store, dataToRedux, removeAsyncReducer } = redux
 const { useState, useEffect } = React
 const hashHistory = createHashHistory()
 
-const Search = (props, context) => {
+const Search = (props) => {
+  const intl = useIntl()
   const [businessObjectName, setBusinessObjectName] = useState(undefined)
   const [gridId, setGridId] = useState(undefined)
   const [loading, setLoading] = useState(false)
@@ -15,9 +16,11 @@ const Search = (props, context) => {
   const [resultsData, setResultsData] = useState(undefined)
   const [showRegistrationModal, setShowRegistrationModal] = useState(false)
   const [toggleSearch, setToggleSearch] = useState(true)
+  // A fixed id could hand this screen the form slice, and so the search handler, of the one before it
+  const [searchFormId] = useState(() => getDynamicKey())
 
   useEffect(() => {
-    updateIdScreen('farm_registry', context, 'farm_registry')
+    updateIdScreen('farm_registry', intl, 'farm_registry')
     getBusinessObjectName()
     store.dispatch({ type: 'SAVE', payload: { key: 'farm-registry-module-additional-top-buttons', value: undefined } })
     store.dispatch({ type: 'SAVE', payload: { key: 'refreshSummary', value: false } })
@@ -34,9 +37,13 @@ const Search = (props, context) => {
   }, [businessObjectName])
 
   useEffect(() => {
-    if (configuration) {
-      prefillPoaHoldings()
+    // A logout clears the session before this screen unmounts
+    if (!configuration || !props.svSession) {
+      return
     }
+    let cancelled = false
+    prefillPoaHoldings(() => cancelled)
+    return () => { cancelled = true }
   }, [configuration, props.svSession])
 
   const ssOLogin = () => {
@@ -72,7 +79,7 @@ const Search = (props, context) => {
       setLoading(false)
       if (res?.data) {
         if (res.data.length === 0) {
-          alertUserV2({ type: 'info', title: labelsManager('no_farm_data', context, 'farm_registry') })
+          alertUserV2({ type: 'info', title: labelsManager('no_farm_data', intl, 'farm_registry') })
         } else {
           const href = `/main/registry/${businessObjectName}/${res.data[0][`${businessObjectName}.OBJECT_ID`]}/summary`
           hashHistory.push(href)
@@ -117,7 +124,7 @@ const Search = (props, context) => {
    * single holding has nothing to pick from, so that holding is opened right away,
    * and one empowered over none is left with just the search form.
    */
-  const prefillPoaHoldings = async () => {
+  const prefillPoaHoldings = async (isCancelled) => {
     setLoading(true)
     let singleHolding = undefined
     try {
@@ -128,19 +135,21 @@ const Search = (props, context) => {
           const holdings = await getPoaObjects(userObjectId, businessObjectName)
           if (holdings.length === 1) {
             singleHolding = holdings[0]
-          } else if (holdings.length > 1) {
+          } else if (holdings.length > 1 && !isCancelled()) {
             setResultsData(holdings)
           }
         }
       }
     } catch (err) {
       console.error(err)
-      alertUserResponse({ response: err })
+      if (!isCancelled()) {
+        alertUserResponse({ response: err })
+      }
     } finally {
       setLoading(false)
     }
     // navigate only once the screen is done loading, since it unmounts on redirect
-    if (singleHolding) {
+    if (singleHolding && !isCancelled()) {
       onRowClick(null, null, singleHolding)
     }
   }
@@ -202,7 +211,7 @@ const Search = (props, context) => {
         type: 'button',
         id: 'add-new-record-btn-grid-toolbar',
         action: () => setShowRegistrationModal(true),
-        name: `${labelsManager('add', context, 'farm_registry')}`
+        name: `${labelsManager('add', intl, 'farm_registry')}`
       }
       buttonsArray.push(addButton)
     }
@@ -231,7 +240,7 @@ const Search = (props, context) => {
     const contentType = searchConfig?.save?.contentType || 'application/x-www-form-urlencoded'
     const url = searchConfig?.save?.onSave
     const shouldEncode = searchConfig?.save?.encode
-    const formData = ComponentManager.getStateForComponent('AR_SEARCH_FORM', 'formTableData')
+    const formData = ComponentManager.getStateForComponent(searchFormId, 'formTableData')
     const reqConfig = { method: searchType, url: `${window.server}${url}` }
     if (searchType === 'POST') {
       reqConfig.data = shouldEncode ? jsonToURI(flattenObject(formData)) : encodeURIComponent(JSON.stringify(flattenObject(formData)))
@@ -263,15 +272,15 @@ const Search = (props, context) => {
     const searchConfig = configuration?.searchForm
     return (
       <GenericForm
-        className='form-test person-registry-forms admin-console-search-from person-registry-search-form'
+        className='form-test person-registry-forms admin-console-search-from person-registry-search-form farm-registry-two-row-search'
         params='FORM_DATA'
-        key='AR_SEARCH_FORM'
-        id='AR_SEARCH_FORM'
+        key={searchFormId}
+        id={searchFormId}
         method={searchConfig?.configuration?.onSubmit}
         uiSchemaConfigMethod={searchConfig?.uischema?.onSubmit}
         tableFormDataMethod={searchConfig?.data?.onSubmit}
         hideBtns='closeAndDelete'
-        customSaveButtonName={labelsManager('search', context, 'farm_registry')}
+        customSaveButtonName={labelsManager('search', intl, 'farm_registry')}
         addSaveFunction={() => handleSearch()}
         customSave
       />
@@ -285,7 +294,7 @@ const Search = (props, context) => {
           <div className='back-button-container'>
             <button className='btn back-btn' onClick={() => hashHistory.push('/main')}>
               <i className='fas fa-chevron-left' />
-              <span className='back-btn-text'>{labelsManager('back', context, 'farm_registry')}</span>
+              <span className='back-btn-text'>{labelsManager('back', intl, 'farm_registry')}</span>
             </button>
           </div>
           <div className="farm-registry-sidemenu-buttons-container">
@@ -294,13 +303,13 @@ const Search = (props, context) => {
               <span className="sidemenu-btn-title">
                 <span className="sidemenu-dynamic-comp-icon-holder">
                   {<Icon size="25" name="IconHomePlus" />}
-                </span><p>{labelsManager(`add_${businessObjectName?.toLowerCase()}`, context, 'farm_registry')}</p></span></button>}
+                </span><p>{labelsManager(`add_${businessObjectName?.toLowerCase()}`, intl, 'farm_registry')}</p></span></button>}
 
             {configuration && <button id="search_vmp" onClick={() => setToggleSearch(!toggleSearch)} className={`sidemenu-btn_sub ${toggleSearch && 'sidemenu-active'}`}>
               <span className="sidemenu-btn-title">
                 <span className="sidemenu-dynamic-comp-icon-holder">
                   {<Icon size="25" name="IconHomeSearch" />}
-                </span><p>{labelsManager(`search_${businessObjectName?.toLowerCase()}`, context, 'farm_registry')}</p></span></button>}
+                </span><p>{labelsManager(`search_${businessObjectName?.toLowerCase()}`, intl, 'farm_registry')}</p></span></button>}
           </div>
         </div>
         <div className='farm-registry-search-grid-container farm-search-container-background'>
@@ -310,7 +319,7 @@ const Search = (props, context) => {
         {showRegistrationModal && (
           <Modal className='farm-registry-modal' show={showRegistrationModal} onHide={() => setShowRegistrationModal(false)}>
             <Modal.Header className='farm-registry-modal-header' closeButton>
-              <Modal.Title>{labelsManager(`register_new_${businessObjectName?.toLowerCase()}`, context, 'farm_registry')}</Modal.Title>
+              <Modal.Title>{labelsManager(`register_new_${businessObjectName?.toLowerCase()}`, intl, 'farm_registry')}</Modal.Title>
             </Modal.Header>
             <Modal.Body className='farm-registry-modal-body'>
               <CreateNewRecordForm
@@ -331,9 +340,5 @@ const mapStateToProps = (state) => ({
   svSession: state.security.svSession,
   samlFlag: state.security?.saml
 })
-
-Search.contextTypes = {
-  intl: PropTypes.object.isRequired,
-}
 
 export default connect(mapStateToProps)(Search)
