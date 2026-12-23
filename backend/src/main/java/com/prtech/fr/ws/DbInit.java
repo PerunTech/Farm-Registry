@@ -186,54 +186,90 @@ public class DbInit implements IDbInit {
 		dbe2.setIsNull(false);
 		dbe2.setLabel_code("holding_type.name");
 		dbe2.setGui_metadata(CONST_GUI_FIL_VIS_RES_RW);
-
+		
 		DbDataField dbe3 = new DbDataField();
-		dbe3.setDbFieldName("MENU_CODE");
+		dbe3.setDbFieldName("MAIN_TYPE");
 		dbe3.setDbFieldType(DbFieldType.NVARCHAR);
-		dbe3.setDbFieldSize(50);
-		dbe3.setDbFieldScale(0);
+		dbe3.setDbFieldSize(18);
 		dbe3.setIsNull(true);
-		dbe3.setLabel_code("holding_type.menu_object_id");
-		dbe3.setGui_metadata(
-				"{\"react\":{\"filterable\":true,\"visible\":true,\"resizable\":true,\"editable\":true,\"idtable\":\"SVAROG_MENU\",\"idgetfield\":\"MENU_CODE\",\"idsetfield\":\"MENU_CODE\",\"uischema\":{\"ui:readonly\":false}}}");
-
+		dbe3.setCode_list_user_code("HOLDING_TYPE_MAIN_TYPE");
+		dbe3.setLabel_code("holding_type.main_type");
+		dbe3.setGui_metadata(CONST_GUI_FIL_VIS_RES_RW);
+		
 		DbDataField dbe4 = new DbDataField();
-		dbe4.setDbFieldName("WORKFLOW");
-		dbe4.setDbFieldType(DbFieldType.NUMERIC);
+		dbe4.setDbFieldName("CATEGORY");
+		dbe4.setDbFieldType(DbFieldType.NVARCHAR);
 		dbe4.setDbFieldSize(18);
-		dbe4.setDbFieldScale(0);
 		dbe4.setIsNull(true);
-		dbe4.setLabel_code("holding_type.workflow");
-
+		dbe4.setCode_list_user_code("HOLDING_TYPE_CATEGORY");
+		dbe4.setLabel_code("holding_type.category");
+		dbe4.setGui_metadata(CONST_GUI_FIL_VIS_RES_RW);
+		
 		DbDataField dbe5 = new DbDataField();
-		dbe5.setDbFieldName("SERVICES");
-		dbe5.setDbFieldType(DbFieldType.TEXT);
+		dbe5.setDbFieldName("SUBTYPE");
+		dbe5.setDbFieldType(DbFieldType.NVARCHAR);
+		dbe5.setDbFieldSize(18);
 		dbe5.setIsNull(true);
-		dbe5.setLabel_code("holding_type.services");
-		dbe5.setGui_metadata(
-				"{\"react\":{\"filterable\":true,\"visible\":true,\"resizable\":true,\"editable\":true,\"format\":false}}");
-
+		dbe5.setCode_list_user_code("HOLDING_TYPE_SUBTYPE");
+		dbe5.setLabel_code("holding_type.subtype");
+		dbe5.setGui_metadata(CONST_GUI_FIL_VIS_RES_RW);
+		
 		DbDataField dbe6 = new DbDataField();
-		dbe6.setDbFieldName("SORT_ORDER");
-		dbe6.setDbFieldType(DbFieldType.NUMERIC);
-		dbe6.setDbFieldSize(2);
-		dbe6.setDbFieldScale(0);
+		dbe6.setDbFieldName("CLASSIFICATION");
+		dbe6.setDbFieldType(DbFieldType.NVARCHAR);
+		dbe6.setDbFieldSize(18);
 		dbe6.setIsNull(true);
-		dbe6.setLabel_code("holding_type.sort_order");
-		dbe6.setGui_metadata(
-				"{\"react\":{\"filterable\":true,\"visible\":false,\"resizable\":true,\"editable\":true}}");
+		dbe6.setCode_list_user_code("HOLDING_TYPE_CLASSIFICATION");
+		dbe6.setLabel_code("holding_type.classification");
+		dbe6.setGui_metadata(CONST_GUI_FIL_VIS_RES_RW);
 
 		DbDataField dbe7 = new DbDataField();
-		dbe7.setDbFieldName("CODE");
+		dbe7.setDbFieldName("MENU_CODE");
 		dbe7.setDbFieldType(DbFieldType.NVARCHAR);
-		dbe7.setDbFieldSize(3);
+		dbe7.setDbFieldSize(50);
 		dbe7.setDbFieldScale(0);
 		dbe7.setIsNull(true);
-		dbe7.setIsUnique(true);
-		dbe7.setLabel_code("holding_type.code");
-		dbe7.setGui_metadata("{\"react\":{\"filterable\":true,\"visible\":true,\"resizable\":true,\"editable\":true}}");
+		dbe7.setLabel_code("holding_type.menu_object_id");
+		dbe7.setGui_metadata(
+				"{\"react\":{\"filterable\":true,\"visible\":true,\"resizable\":true,\"editable\":true,\"idtable\":\"SVAROG_MENU\",\"idgetfield\":\"MENU_CODE\",\"idsetfield\":\"MENU_CODE\",\"uischema\":{\"ui:readonly\":false}}}");
 
-		DbDataField[] dbTableFields = new DbDataField[7];
+		DbDataField dbe8 = new DbDataField();
+		dbe8.setDbFieldName("WORKFLOW");
+		dbe8.setDbFieldType(DbFieldType.NUMERIC);
+		dbe8.setDbFieldSize(18);
+		dbe8.setDbFieldScale(0);
+		dbe8.setIsNull(true);
+		dbe8.setLabel_code("holding_type.workflow");
+
+		DbDataField dbe9 = new DbDataField();
+		dbe9.setDbFieldName("SERVICES");
+		dbe9.setDbFieldType(DbFieldType.TEXT);
+		dbe9.setIsNull(true);
+		dbe9.setLabel_code("holding_type.services");
+		dbe9.setGui_metadata(
+				"{\"react\":{\"filterable\":true,\"visible\":true,\"resizable\":true,\"editable\":true,\"format\":false}}");
+
+		DbDataField dbe10 = new DbDataField();
+		dbe10.setDbFieldName("SORT_ORDER");
+		dbe10.setDbFieldType(DbFieldType.NUMERIC);
+		dbe10.setDbFieldSize(2);
+		dbe10.setDbFieldScale(0);
+		dbe10.setIsNull(true);
+		dbe10.setLabel_code("holding_type.sort_order");
+		dbe10.setGui_metadata(
+				"{\"react\":{\"filterable\":true,\"visible\":false,\"resizable\":true,\"editable\":true}}");
+
+		DbDataField dbe11 = new DbDataField();
+		dbe11.setDbFieldName("CODE");
+		dbe11.setDbFieldType(DbFieldType.NVARCHAR);
+		dbe11.setDbFieldSize(3);
+		dbe11.setDbFieldScale(0);
+		dbe11.setIsNull(true);
+		dbe11.setIsUnique(true);
+		dbe11.setLabel_code("holding_type.code");
+		dbe11.setGui_metadata("{\"react\":{\"filterable\":true,\"visible\":true,\"resizable\":true,\"editable\":true}}");
+
+		DbDataField[] dbTableFields = new DbDataField[11];
 		dbTableFields[0] = dbe1;
 		dbTableFields[1] = dbe2;
 		dbTableFields[2] = dbe3;
@@ -241,6 +277,10 @@ public class DbInit implements IDbInit {
 		dbTableFields[4] = dbe5;
 		dbTableFields[5] = dbe6;
 		dbTableFields[6] = dbe7;
+		dbTableFields[7] = dbe8;
+		dbTableFields[8] = dbe9;
+		dbTableFields[9] = dbe10;
+		dbTableFields[10] = dbe11;
 		dbe.setDbTableFields(dbTableFields);
 		return dbe;
 	}
